@@ -1,0 +1,113 @@
+---
+title: "Analyse de l'inflation en Afrique de l'Ouest"
+author: "Emmanuela KANDO"
+date: "2025"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+library(tidyverse)
+library(lmtest)
+```
+
+## 1. Introduction
+
+Cette etude analyse les déterminants de l'inflation en Cote d'Ivoire sur la période 2000-2023.
+
+## 2. Analyse descriptive
+
+```{r donnees, echo=FALSE}
+donnees_brutes <- read_csv("Projet_data.csv")
+colnames(donnees_brutes)[1:4] <- c("pays", "code_pays", "variable", "code_variable")
+donnees_long <- donnees_brutes %>%
+  filter(!is.na(variable)) %>%
+  pivot_longer(cols = -c(pays, code_pays, variable, code_variable), names_to = "annee", values_to = "valeur") %>%
+  mutate(annee = as.integer(str_extract(annee, "\\d{4}")), valeur = as.numeric(valeur)) %>%
+  filter(!is.na(pays), !is.na(annee))
+donnees <- donnees_long %>%
+  select(pays, code_pays, annee, variable, valeur) %>%
+  pivot_wider(names_from = variable, values_from = valeur) %>%
+  rename(
+    inflation    = `Inflation, consumer prices (annual %)`,
+    pib          = `GDP growth (annual %)`,
+    importations = `Imports of goods and services (% of GDP)`,
+    chomage      = `Unemployment, total (% of total labor force) (modeled ILO estimate)`
+  ) %>%
+  arrange(pays, annee)
+civ <- donnees %>% filter(pays == "Cote d'Ivoire") %>% drop_na()
+```
+
+### Statistiques par pays
+
+```{r stats, echo=FALSE}
+donnees %>%
+  group_by(pays) %>%
+  summarise(
+    Inflation_moyenne = round(mean(inflation, na.rm = TRUE), 2),
+    Inflation_max     = round(max(inflation, na.rm = TRUE), 2),
+    PIB_moyen         = round(mean(pib, na.rm = TRUE), 2)
+  ) %>%
+  arrange(desc(Inflation_moyenne)) %>%
+  knitr::kable(caption = "Statistiques descriptives par pays (2000-2023)")
+```
+
+### Evolution de l'inflation
+
+```{r graphique1, echo=FALSE, fig.width=9, fig.height=5}
+ggplot(donnees, aes(x = annee, y = inflation, color = pays)) +
+  geom_line(size = 1.1) + geom_point(size = 1.5) +
+  labs(title = "Evolution de l'inflation en Afrique de l'Ouest (2000-2023)",
+       subtitle = "Source : Banque Mondiale",
+       x = "Annee", y = "Inflation (%)", color = "Pays") +
+  theme_minimal() +
+  theme(plot.title = element_text(face = "bold"), legend.position = "bottom")
+```
+
+## 3. Modélisation MCO
+
+```{r modele, echo=TRUE}
+modele <- lm(inflation ~ pib + importations + chomage, data = civ)
+summary(modele)
+```
+
+### Interprétation
+
+Le modele explique **30.9%** de la variance de l'inflation (R2 = 0.309).
+Deux variables sont significatives au seuil de 5% :
+
+- **PIB** (p = 0.010) : une hausse de 1% de la croissance réduit l'inflation de 0.33 point
+- **Importations** (p = 0.043) : une hausse de 1% des importations augmente l'inflation de 0.39 point
+
+## 4. Vérification des hypothèses
+
+```{r hypothèses, echo=FALSE}
+shapiro.test(residuals(modele))
+bptest(modele)
+```
+
+Les residus presentent une legere deviation a la normalite (p = 0.011),
+probablement liee a la taille réduite de l'échantillon (n = 24).
+L hypothese d'homoscédasticité est verifiee (p = 0.643).
+
+## 5. Prédiction 2024
+
+```{r prediction, echo=FALSE, fig.width=9, fig.height=5}
+civ <- civ %>% mutate(inflation_predite = fitted(modele))
+ggplot(civ, aes(x = annee)) +
+  geom_line(aes(y = inflation, color = "Reelle"), size = 1.1) +
+  geom_line(aes(y = inflation_predite, color = "Predite"), size = 1.1, linetype = "dashed") +
+  labs(title = "Cote d'Ivoire : Inflation reelle vs predite",
+       x = "Annee", y = "Inflation (%)", color = "") +
+  scale_color_manual(values = c("Reelle" = "#1F4E79", "Predite" = "#E07B39")) +
+  theme_minimal() + theme(legend.position = "bottom")
+nouveau <- data.frame(pib = 6.0, importations = 26.0, chomage = 2.5)
+pred <- predict(modele, newdata = nouveau, interval = "prediction", level = 0.95)
+cat(sprintf("Inflation predite pour 2024 : %.2f%% [IC 95%% : %.2f%% ; %.2f%%]", pred[1], pred[2], pred[3]))
+```
+
+## 6. Conclusion
+
+Cette analyse met en évidence le role significatif de la croissance économique et des importations
+dans la dynamique inflationniste en Cote d'Ivoire. Le modele suggere une inflation de **3.09%**
+pour 2024 sous des hypothèses de croissance stable.

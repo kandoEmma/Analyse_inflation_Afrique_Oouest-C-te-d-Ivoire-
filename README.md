@@ -1,2 +1,2 @@
 # Analyse_inflation_Afrique_Oouest(Côte d'Ivoire)
-J'ai réalisé une simple analyse économétrique de l'inflation en afrique de l'ouest(2000-2023) par les methode MCO en utilisant l'outil R et des données de la banque Mondiale
+Projet R — Analyse des déterminants de l'inflation en Afrique de l'Ouest (Côte d'Ivoire, Ghana, Sénégal, Mali, Burkina Faso) sur la période 2000-2023. Méthode : régression MCO avec vérification des hypothèses (Shapiro-Wilk, Breusch-Pagan) et prédiction. Données : World Development Indicators, Banque Mondiale.
